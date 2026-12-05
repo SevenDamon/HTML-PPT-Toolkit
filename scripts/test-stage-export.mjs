@@ -77,6 +77,10 @@ try {
   const bounds = await page.locator('#deck > .slide.active').boundingBox();
   assert(Math.abs(bounds.width - 1920) < 0.5);
   assert(Math.abs(bounds.height - 1080) < 0.5);
+  // Compare slide artwork, excluding the host's auto-hiding playback controls.
+  // Their idle timer changes while prepareVisualAssets visits the other pages.
+  await page.addStyleTag({content: '#controls{visibility:hidden!important}'});
+  await page.evaluate(() => document.fonts.ready);
   await page.screenshot({path: path.join(temp, 'normalized-cover.png')});
   const before = PNG.sync.read(await page.screenshot());
   await prepareVisualAssets(page);

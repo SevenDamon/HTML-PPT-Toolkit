@@ -775,6 +775,7 @@ async function installBrowserCollector(page) {
         ${cumulativeRotation.toString()}
         ${pseudoRect.toString()}
         ${captureWholeTextElement.toString()}
+        ${textContentBox.toString()}
         ${isInlineTextChild.toString()}
         ${hasInlineVisualTreatment.toString()}
         ${captureTextNode.toString()}
@@ -1541,18 +1542,42 @@ function pseudoRect(el, style, slideRect) {
   return { x, y, w: boxWidth * stageScaleX, h: boxHeight * stageScaleY };
 }
 
+// Toolkit fix: the shape border box is not the text content box. Keep the
+// browser's padding and borders out of the editable text anchor (margin is 0).
+function textContentBox(el) {
+  const rect = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const sx = rect.width / Math.max(1, el.offsetWidth || rect.width);
+  const sy = rect.height / Math.max(1, el.offsetHeight || rect.height);
+  const inset = side => (parseFloat(style['padding' + side]) || 0) + (parseFloat(style['border' + side + 'Width']) || 0);
+  const left = rect.left + inset('Left') * sx;
+  const top = rect.top + inset('Top') * sy;
+  const right = rect.right - inset('Right') * sx;
+  const bottom = rect.bottom - inset('Bottom') * sy;
+  return {left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top)};
+}
+
 function captureWholeTextElement(el, slideRect, style, slideIndex, clipRect = null) {
   const tag = el.tagName.toLowerCase();
   if (!['p', 'li', 'blockquote'].includes(tag)) return null;
   const inlineChildren = [...el.children];
   if (!inlineChildren.length || !inlineChildren.every(isInlineTextChild) || inlineChildren.some(hasInlineVisualTreatment)) return null;
+  // Merging a paragraph is safe only when its inline children share its text
+  // style and contain no explicit line breaks. Otherwise keep browser ranges
+  // as separate editable objects so emphasis and line positions survive.
+  if (el.querySelector('br') || (['pre', 'pre-wrap', 'pre-line', 'break-spaces'].includes(style.whiteSpace) && /[\r\n]/.test(el.textContent || ''))) return null;
+  const textProperties = ['color', 'webkitTextFillColor', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecorationLine', 'letterSpacing', 'opacity', 'verticalAlign'];
+  if ([...el.querySelectorAll('*')].some(child => {
+    const childStyle = getComputedStyle(child);
+    return textProperties.some(property => childStyle[property] !== style[property]);
+  })) return null;
   const value = normalizeText(el.innerText || el.textContent || '');
   if (value.length < 18) return null;
   const range = document.createRange();
   range.selectNodeContents(el);
   const lineRects = [...range.getClientRects()].filter(rect => rect.width > 1 && rect.height > 1);
   range.detach?.();
-  const rawRect = el.getBoundingClientRect();
+  const rawRect = textContentBox(el);
   const clipped = intersectClientRect(rawRect, clipRect || slideClipRect(slideRect));
   if (!clipped || clipped.width < 1 || clipped.height < 1) return null;
   return {
@@ -1588,12 +1613,15 @@ function hasInlineVisualTreatment(child) {
 
 function captureTextNode(textNode, parent, slideRect, style, slideIndex, clipRect = null) {
   const keepWhitespace = ['pre', 'pre-wrap', 'pre-line', 'break-spaces'].includes(style.whiteSpace);
-  const value = keepWhitespace ? textNode.textContent || '' : normalizeText(textNode.textContent || '');
+  // Range rectangles already position the first/last painted line. Serializing
+  // a leading newline again creates an extra PowerPoint paragraph at that y.
+  const rawValue = keepWhitespace ? (textNode.textContent || '') : normalizeText(textNode.textContent || '');
+  let value = keepWhitespace ? rawValue.replace(/^[\r\n]+|[\r\n]+$/g, '') : rawValue;
   if (!value.trim()) return null;
   const range = document.createRange();
   range.selectNodeContents(textNode);
   const lineRects = [...range.getClientRects()].filter(rect => rect.width > 1 && rect.height > 1);
-  const singleLine = lineRects.length <= 1 && !/[\r\n]/.test(value);
+  let singleLine = lineRects.length <= 1 && !/[\r\n]/.test(value);
   const tag = parent.tagName.toLowerCase();
   const wrappedFragments = splitWrappedTextNode(textNode, lineRects, slideRect, keepWhitespace, clipRect);
   if (wrappedFragments.length > 1) {
@@ -1640,8 +1668,12 @@ function captureTextNode(textNode, parent, slideRect, style, slideIndex, clipRec
   if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'td', 'th', 'blockquote', 'button', 'label'].includes(tag)
       && textNodeCount === 1
       && visibleElementChildren === 0) {
-    rawTextRect = parent.getBoundingClientRect();
+    rawTextRect = textContentBox(parent);
     clipped = intersectClientRect(rawTextRect, clipRect || slideClipRect(slideRect)) || clipped;
+    // A content-box anchor has not consumed blank lines. Preserve intentional
+    // preformatted leading/trailing lines here, unlike a Range-based anchor.
+    value = rawValue;
+    singleLine = lineRects.length <= 1 && !/[\r\n]/.test(value);
   }
   if (!clipped || clipped.width < 1 || clipped.height < 1) return null;
   const parentStyle = effectiveTextStyle(parent, slideRect);

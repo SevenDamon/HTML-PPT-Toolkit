@@ -1,9 +1,9 @@
 {
   "name": "html-ppt-author",
   "generatedFrom": "html-ppt-toolkit",
-  "toolkitVersion": "0.18.4",
+  "toolkitVersion": "0.18.5",
   "editorVersion": "0.18.4",
-  "generatedAt": "2026-12-04T15:22:55.823Z",
+  "generatedAt": "2026-12-05T09:33:38.866Z",
   "files": {
     "agents/openai.yaml": "1dcceda3e5a392de0e427a0ff2354940b3f647affa2674fdc94df7a0a0869c0e",
     "assets/editor/html-ppt-editor.css": "64ec66bcc4b62e1a0bf59825fc3eaac369bde020f7d06f2ba54db9d19495a3b0",

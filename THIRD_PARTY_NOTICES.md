@@ -8,6 +8,8 @@
 
 这两份转换源码固定随仓库发布；不要求用户安装 DashiAI Skill。`vendor/export-engine/scripts/` 是本项目的浏览器启动适配代码，适用根目录 MIT 许可，不是第三方转换源码。
 
+本项目在 `editable.mjs` 中维护文字定位补丁（0.18.5）：按 CSS 内容区域保留内边距及边框占位，避免按浏览器 Range 定位的换行文本重复生成空段落，含换行或局部强调的段落按实际文字区域采集。原作者版权及 MIT 许可证保持不变。
+
 ## 完整发布包依赖
 
 Windows Full ZIP 另含 Node.js、Playwright/Chromium 及转换依赖。这些组件不改用本项目许可证，须遵循各自的许可证和声明。完整依赖清单见 ZIP 内 `PORTABLE-INFO.json`；具体许可见各组件随包文件：
