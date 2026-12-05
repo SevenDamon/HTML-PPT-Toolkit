@@ -32,11 +32,17 @@ Use `data-ppt-caption` for image captions that mix editable descriptive text wit
 
 The shared editor provides page sorting, duplication, deletion, and undo/redo for sibling DOM slides (including Wise track slides). Hosts with captured slide arrays must listen for `hppt:pages-changed` and replace their array with `event.detail.slides`; preserve stable page identities for content-specific prompts/dialogs. Page numbers and directory labels may update, but content references must not be rewritten as positions. Iframe-template page management is not supported yet. Lite and Full both expose the page manager.
 
+`hppt:pages-changed` is a structural synchronization event, not an animation-refresh event. Sending it while stepping can cause hosts that preserve the current page to undo navigation. Restoring managed-page drafts and using host page-change listeners must be covered by navigation QA; managed navigation synchronizes the original host jump hook after slide arrays are updated.
+
 Expose `window.go(index)` for zero-based page jumps and `window.__getVisibleSlides()`. Support PageDown, PageUp, all four arrow keys, Space, and Enter. Prevent a standalone Alt signal from focusing the browser menu in presentation mode.
 
 A next signal should reveal the next hidden item before changing slides, sorted by positive `data-animation-order`.
 
+Forward and backward navigation share one SDK step cursor per slide, including untouched `[data-step]` pages. Right/Down/PageDown/Space/Enter advances one unit; Left/Up/PageUp reverses one unit. After the boundary, use the host `go(index)` hook (or page manager) rather than falling through to a stale host step counter. Enter a previous page at its final reveal state. Capture navigation before document-level host handlers, ignore held-key repeats, and do not infer each subsequent step from in-flight opacity transitions. Custom host window-level handlers and asynchronous `go` hooks require template-specific validation.
+
 Elements with the same `data-hppt-reveal-group` on a slide reveal/hide together and share one animation order. Order normalization and timeline movement must preserve the group. Never wrap unrelated DOM nodes to implement simultaneous reveal. For module selection, target an existing unprotected card container and animate/move it as a unit; avoid nesting child reveal steps under an animated parent. The shared editor supports module picking and multi-selection for this workflow. Custom click/autoplay handlers should honor reveal groups; the SDK intercepts common presentation keys and `data-action="next/prev"` buttons.
+
+The animation toolbar includes an explicit remove-animation action for selected elements/modules (including child reveal steps), with multi-selection and undo/redo. Removed reveals use `data-hppt-no-reveal` to remain visible even if a template's `.step` class hides them; enabling reveal again clears this marker. Persist this state in HTML. The simultaneous-reveal button can start module multi-selection when fewer than two objects are selected; click it again after selecting objects to confirm. Slides edited this way declare `data-hppt-reveal-managed` so key handling continues to work after splitting or removing groups. Hosts must not reset or ignore these markers.
 
 ## Persistence and export
 
@@ -45,6 +51,10 @@ Element/module copy uses one in-deck clipboard and computed-style DOM snapshots,
 Editor chrome uses shared `--hppt-ui-*` surface, text, accent, border, shadow and font tokens. Page management keeps the settings sidebar separate from the scrolling thumbnail area; window dragging/resizing must clamp within the viewport. These window controls are editor UI only and must not alter slide content or exported presentation geometry. When upgrading a portable HTML, remove only the recognizable inline shared runtime and its `data-shared-editor` stylesheet; preserve all host scripts and content.
 
 Page backgrounds chosen from local files must be embedded as Data URLs, participate in page-style snapshots, and survive HTML export and reopening. Offer cover/contain fitting and removal. Display the selected canvas aspect ratio and recommended pixels (16:9: 1920×1080, optional 3840×2160); make crop-vs-letterbox behavior explicit.
+
+Explicit custom backgrounds use inline important longhands to override template background shorthands. Detect painted full-slide before/after pseudo layers and suppress only their backgrounds through persisted inline custom-property markers; do not hide ordinary content nodes. Thumbnail Shadow DOM must apply the same rules. Preserve original inline background values/priorities in `data-hppt-background-base` for a restore-original action; undo/redo relies on page style snapshots. Verify rendered pixels and thumbnails on templates with important backgrounds and pseudo image layers, not only style attributes.
+
+Selected thumbnails often refer to `display:none` slides. Recognize pseudo layers via zero opposing insets or percentage sizing as well as measured dimensions; do not require a visible slide. Reconcile custom-background flags during annotation/draft restoration, and persist original background metadata in page snapshots. Test selecting a different hidden page before applying a color or image.
 
 Image controls use a non-modal draggable contextual bar. Live slider input and numeric input share values; commit one history entry per completed gesture. Persist flip transforms in the independent CSS `scale` property so rotation and drag translation compose correctly. Mark the entire bar with `data-hppt-ui` and remove it from exports. Clamp it to the viewport and hide it when selection or the active page changes.
 

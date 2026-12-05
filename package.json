@@ -1,6 +1,6 @@
 {
   "name": "html-ppt-toolkit",
-  "version": "0.17.0",
+  "version": "0.18.4",
   "description": "Editable HTML presentation editor, Agent Skill and local PDF/PPTX export toolbox",
   "license": "MIT",
   "repository": {"type": "git", "url": "https://github.com/SevenDamon/HTML-PPT-Toolkit.git"},
